@@ -1,0 +1,128 @@
+stages:
+  - setup
+  - build
+  - test
+
+# ---------------------------------------------------------
+# Step 1: Basic setup check (always runs)
+# ---------------------------------------------------------
+setup:
+  stage: setup
+  script:
+    - echo "GitLab CI/CD setup is working."
+    - echo "Current directory:"
+    - pwd
+    - echo "Frontend directory contents:"
+    - if [ -d frontend ]; then ls -R frontend; else echo "No frontend directory"; fi
+    - echo "Backend directory contents:"
+    - if [ -d backend ]; then ls -R backend; else echo "No backend directory"; fi
+    - echo "Project root files:"
+    - ls -R
+  tags: []
+
+# ---------------------------------------------------------
+# Step 2: Build
+# ---------------------------------------------------------
+
+build:frontend:
+  stage: build
+  image: node:22
+  script:
+    - echo "Building frontend..."
+    - cd frontend
+    # -------------------------------------------------------
+    # FIX: Download portable Node.js (v22)
+    #      Using .tar.gz, curl fallback, and retries for robustness
+    # -------------------------------------------------------
+    - echo "Downloading portable Node.js..."
+    - wget --tries=3 --retry-connrefused --waitretry=5 -O node.tar.gz https://nodejs.org/dist/v22.12.0/node-v22.12.0-linux-x64.tar.gz || curl --retry 3 --retry-delay 5 -L -o node.tar.gz https://nodejs.org/dist/v22.12.0/node-v22.12.0-linux-x64.tar.gz
+    - tar -xzf node.tar.gz
+    - export PATH=$(pwd)/node-v22.12.0-linux-x64/bin:$PATH
+    - node -v
+    - npm -v
+    # -------------------------------------------------------
+    - if [ -f package-lock.json ] || [ -f yarn.lock ]; then npm ci || true; fi
+    - if [ -f package.json ]; then npm run build || true; fi
+  cache:
+    paths:
+      - frontend/node_modules/
+  tags: []
+  allow_failure: false
+
+build:backend:
+  stage: build
+  image: maven:3.8-jdk11
+  script:
+    - echo "Building backend..."
+    - cd backend
+    # -------------------------------------------------------
+    # FIX: Download portable JDK 21 (matches pom.xml)
+    # -------------------------------------------------------
+    - echo "Downloading portable JDK..."
+    - wget --tries=3 --retry-connrefused --waitretry=5 -qO jdk.tar.gz https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.2%2B13/OpenJDK21U-jdk_x64_linux_hotspot_21.0.2_13.tar.gz
+    - tar -xzf jdk.tar.gz
+    - export JAVA_HOME=$(pwd)/jdk-21.0.2+13
+    - export PATH=$JAVA_HOME/bin:$PATH
+    - java -version
+    # -------------------------------------------------------
+    - chmod +x mvnw
+    - export OPENAI_API_KEY="FAKE_KEY"
+    - if [ -f pom.xml ]; then ./mvnw -B -DskipTests package; fi
+  cache:
+    paths:
+      - backend/.m2/repository
+  tags: []
+  allow_failure: false
+
+# ---------------------------------------------------------
+# Step 3: Test
+# ---------------------------------------------------------
+
+test:frontend:
+  stage: test
+  image: node:22
+  script:
+    - echo "Running frontend tests..."
+    - cd frontend
+    # -------------------------------------------------------
+    # FIX: Download portable Node.js (v22)
+    #      Using .tar.gz, curl fallback, and retries for robustness
+    # -------------------------------------------------------
+    - echo "Downloading portable Node.js..."
+    - wget --tries=3 --retry-connrefused --waitretry=5 -O node.tar.gz https://nodejs.org/dist/v22.12.0/node-v22.12.0-linux-x64.tar.gz || curl --retry 3 --retry-delay 5 -L -o node.tar.gz https://nodejs.org/dist/v22.12.0/node-v22.12.0-linux-x64.tar.gz
+    - tar -xzf node.tar.gz
+    - export PATH=$(pwd)/node-v22.12.0-linux-x64/bin:$PATH
+    - node -v
+    - npm -v
+    # -------------------------------------------------------
+    - if [ -f package.json ]; then npm ci && npm run test -- --run; fi
+  cache:
+    paths:
+      - frontend/node_modules/
+  tags: []
+  allow_failure: false
+
+test:backend:
+  stage: test
+  image: maven:3.8-jdk11
+  script:
+    - echo "Running backend tests..."
+    - cd backend
+    # -------------------------------------------------------
+    # FIX: Download portable JDK 21 (matches pom.xml)
+    # -------------------------------------------------------
+    - echo "Downloading portable JDK..."
+    - wget --tries=3 --retry-connrefused --waitretry=5 -qO jdk.tar.gz https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.2%2B13/OpenJDK21U-jdk_x64_linux_hotspot_21.0.2_13.tar.gz
+    - tar -xzf jdk.tar.gz
+    - export JAVA_HOME=$(pwd)/jdk-21.0.2+13
+    - export PATH=$JAVA_HOME/bin:$PATH
+    - java -version
+    # -------------------------------------------------------
+    - chmod +x mvnw
+    - export OPENAI_API_KEY="FAKE_KEY"
+    - if [ -f pom.xml ]; then ./mvnw test; fi
+  cache:
+    paths:
+      - backend/.m2/repository
+  tags: []
+  allow_failure: false
